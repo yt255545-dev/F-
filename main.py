@@ -41,7 +41,7 @@ def speak(lines, fmt):
         paths.append(p)
         total += len(pcm) / rate + .2
     if fmt == "short" and total > SHORT_MAX_SECONDS:
-        speed = min(1.25, total / (SHORT_MAX_SECONDS - 3))
+        speed = min(1.3, total / (SHORT_MAX_SECONDS - 3))
         for n, p in enumerate(paths):
             q = f"audio/f{n:04}.wav"
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", p, "-af",
