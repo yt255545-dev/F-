@@ -3,15 +3,13 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-SCOPE = ["https://www.googleapis.com/auth/youtube.force-ssl"]
-
 def service():
     if not os.getenv("YT_REFRESH_TOKEN"):
         return None
     creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"],
                         client_id=os.environ["YT_CLIENT_ID"],
                         client_secret=os.environ["YT_CLIENT_SECRET"],
-                        token_uri="https://oauth2.googleapis.com/token", scopes=SCOPE)
+                        token_uri="https://oauth2.googleapis.com/token")
     return build("youtube", "v3", credentials=creds)
 
 def recent(yt):
