@@ -1,4 +1,4 @@
-import calendar, re, time
+import calendar, json, re, time
 import feedparser
 from config import CTA_LONG, CTA_SHORT, FEEDS, MIN_LONG_WORDS
 from llm import ask, ask_json
@@ -90,10 +90,18 @@ def sentences(text):
     text = re.sub(r"\[.*?\]|[*#_`]", "", text)
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if len(s.split()) > 1]
 
+def squash(t):
+    return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+
 def verified(text, raw):
-    """Drop every sentence containing a number that is not in the sources."""
-    ok = numbers(raw)
-    return [s for s in sentences(text) if numbers(s) <= ok]
+    """Drop every sentence with a number, or a quotation, that is not in the sources."""
+    ok, flat = numbers(raw), " " + squash(raw) + " "
+    out = []
+    for s in sentences(text):
+        quotes = re.findall(r"[\"\u201c]([^\"\u201d]{4,})[\"\u201d]", s)
+        if numbers(s) <= ok and all(" " + squash(q) + " " in flat for q in quotes):
+            out.append(s)
+    return out
 
 def words(sents):
     return len(" ".join(sents).split())
@@ -141,22 +149,31 @@ def check(sents, facts):
     drop = set(bad[:max(1, len(sents) // 4)])
     return [s for n, s in enumerate(sents) if n not in drop]
 
+def plan_story(facts):
+    """The analyst decides the spine of the story before the writer starts."""
+    p = ask_json("analyst",
+        'Return ONLY JSON: {"hook":"the most dramatic line of the story: a short real quote from the '
+        'fact sheet or one striking fact with a contradiction","turning_points":["3 to 4 key events in '
+        'time order, each with its number or date"],"twist":"the detail most people missed",'
+        '"outcome":"what happened in the end, with numbers","lesson":"one short line about ordinary '
+        'people\'s money"}. Use ONLY the fact sheet.\n\nFACT SHEET:\n' + facts)
+    keep = {k: p[k] for k in ("hook", "turning_points", "twist", "outcome", "lesson") if p.get(k)}
+    return "STORY PLAN (follow it):\n" + json.dumps(keep, indent=1) if keep else ""
+
 def write_short(story, facts):
-    """About 2 minutes, 13 beats, shaped like the reference stories."""
+    """Under one minute: six beats shaped like the reference stories."""
+    plan = plan_story(facts)
     prompt = (
-        "Write a vertical-video story as exactly 13 beats, one beat per line, no numbering. "
-        "Each beat is 22 to 32 words, except beat 2 (12 to 20 words).\n"
-        "1 Cold open: the most striking true fact, with a contradiction (X, yet Y).\n"
-        "2 Pivot: 'So how did this happen? Here's the story.' plus the first background fact.\n"
-        "3-4 Who is involved and the setup, one number each.\n"
-        "5-8 Escalation in time order, one dated fact and one number per beat. Start each beat "
-        "by linking to the previous one (So, But, Then, Until).\n"
-        "9 The overlooked detail most people missed.\n"
-        "10 The outcome in numbers.\n"
-        "11 What it means for ordinary people's money.\n"
-        "12 The lesson in one line.\n"
-        "13 One question to the viewer.\n"
-        "Output the 13 lines only.\n\nFACT SHEET (name the outlet when attributing):\n" + facts)
+        "Write a vertical-video story in exactly 6 beats, one beat per line, no numbering. "
+        "About 100 words in total, so every beat is short.\n"
+        "1 COLD OPEN, max 18 words: the most dramatic true line (a short real quote or a striking "
+        "fact with a contradiction).\n"
+        "2 PIVOT, max 20 words: 'So how did this happen? Here's the story.' plus the first fact.\n"
+        "3 One dated fact with a number, max 20 words. Start with So, But or Then.\n"
+        "4 The detail most people missed, max 20 words. Start with But or Until.\n"
+        "5 The outcome in numbers, then call back to beat 1 with a new meaning, max 24 words.\n"
+        "6 The lesson in one line, then one question to the viewer, max 20 words.\n"
+        "Output the 6 lines only.\n\n" + plan + "\n\nFACT SHEET (name the outlet when attributing):\n" + facts)
     best = []
     for _ in range(3):
         reply = ask("writer", prompt)
@@ -164,40 +181,43 @@ def write_short(story, facts):
         log(f"writer try: {len(sentences(reply))} sentences, {len(s)} kept, {words(s)} words")
         if words(s) > words(best):
             best = s
-        if words(best) >= 300:
+        if 80 <= words(best) <= 125:
             break
     best = check(best, facts)
-    log(f"short script after checker: {words(best)} words (need 260)")
-    if words(best) < 260:
+    log(f"short script after checker: {words(best)} words (need 70 to 140)")
+    if not 70 <= words(best) <= 140:
         log("LAST WRITER REPLY:\n" + reply)
         return None
     return best + [CTA_SHORT], [0]
 
 def write_long(story, facts):
-    parts = ["a gripping cold open: the most striking true fact with a contradiction, then the "
-             "pivot 'So how did this happen? Here's the story.'",
-             "who is involved and the background",
-             "the wider context and why it matters now",
-             "what happened first, step by step with dates",
+    """10 to 15 minutes: eight chapters of about 260 words."""
+    plan = plan_story(facts)
+    parts = ["COLD OPEN: start with the hook line from the plan, then the pivot 'So how did this "
+             "happen? Here's the story.', then the first background fact",
+             "who is involved and the background, in small scenes",
+             "the wider context and why it matters to ordinary people",
+             "what happened first, step by step with dates and time markers",
              "how it escalated, with the evidence and what each side said",
-             "the detail most people overlooked, then the real financial impact in numbers",
-             "practical money lessons ordinary people can use",
-             "a short recap, the one-line lesson, and one question to the viewer"]
-    src = "\nFACT SHEET (name the outlet when attributing):\n" + facts
+             "THE TURN: the detail most people missed, then the real financial impact in numbers",
+             "practical money lessons ordinary people can use, tied to this story",
+             "CALLBACK: repeat the hook line with its new meaning, give the one-line lesson, "
+             "then one question to the viewer"]
+    src = "\n" + plan + "\n\nFACT SHEET (name the outlet when attributing):\n" + facts
     chapters = []
     for n, part in enumerate(parts, 1):
-        earlier = " ".join(s for c in chapters for s in c[-6:])
+        earlier = " ".join(s for c in chapters for s in c[-5:])
         best = []
         for _ in range(3):
             s = verified(ask("writer",
-                f"Chapter {n} of 8 of one spoken documentary: {part}. About 520 words. "
+                f"Chapter {n} of 8 of one spoken story video: {part}. About 260 words. "
                 "Do not repeat earlier text and do not greet again. You may explain general finance "
                 "ideas, but make no new claims about this story beyond the fact sheet.\n"
                 f"ALREADY SAID (end):\n{earlier}" + src), story["raw"])
             s = [x for x in s if not any(x in c for c in chapters)]
             if words(s) > words(best):
                 best = s
-            if words(best) >= 440:
+            if words(best) >= 230:
                 break
         chapters.append(best)
     chapters = [check(c, facts) for c in chapters]
@@ -206,7 +226,7 @@ def write_long(story, facts):
         starts.append(len(script))
         script += c
     script.append(CTA_LONG)
-    print("script words:", words(script))
+    log(f"long script: {words(script)} words, about {words(script) / 165:.0f} minutes (need {MIN_LONG_WORDS})")
     return (script, starts) if words(script) >= MIN_LONG_WORDS else None
 
 def write_script(story, fmt):
