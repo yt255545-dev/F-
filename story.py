@@ -4,6 +4,12 @@ from config import CTA_LONG, CTA_SHORT, FEEDS, MIN_LONG_WORDS
 from llm import ask, ask_json
 import research as R
 
+LOG = []
+
+def log(msg):
+    print(msg)
+    LOG.append(str(msg)[:3000])
+
 STOP = set("the a an and or of to in on for with as at by from is are was were be its it this that "
            "after over says say new how why what will could more than amid us".split())
 
@@ -102,8 +108,24 @@ def factsheet(story, short):
         "as fact. Add short lines for useful background from BACKGROUND. Mark the single most "
         "overlooked detail with the word OVERLOOKED. Maximum 70 lines.\n\n" + story["text"])
     ok = numbers(story["raw"])
-    lines = [l for l in reply.splitlines() if l.strip().startswith("-") and numbers(l) <= ok]
-    return "\n".join(lines) if len(lines) >= (6 if short else 12) else None
+    lines, dropped, conflicts = [], 0, False
+    for l in reply.splitlines():
+        if l.strip().upper().startswith("CONFLICTS"):
+            conflicts = True            # disagreements are never stated as facts
+        m = re.match(r"^\s*(?:[-*\u2022]|\d+[.)])\s+(.*)", l)
+        if conflicts or not m or len(m[1].split()) < 4:
+            continue
+        l = m[1].strip()
+        if numbers(re.sub(r"\[[^\]]*\]", "", l)) <= ok:   # the [S1,S2] tags are not facts
+            lines.append("- " + l)
+        else:
+            dropped += 1
+    need = 6 if short else 12
+    log(f"fact sheet: {len(lines)} facts kept, {dropped} dropped for numbers not in sources (need {need})")
+    if len(lines) < need:
+        log("FACT SHEET MODEL REPLY:\n" + reply)
+        return None
+    return "\n".join(lines)
 
 def check(sents, facts):
     """Strict second model: remove sentences whose claims the fact sheet does not support."""
@@ -137,13 +159,17 @@ def write_short(story, facts):
         "Output the 13 lines only.\n\nFACT SHEET (name the outlet when attributing):\n" + facts)
     best = []
     for _ in range(3):
-        s = verified(ask("writer", prompt), story["raw"])
+        reply = ask("writer", prompt)
+        s = verified(reply, story["raw"])
+        log(f"writer try: {len(sentences(reply))} sentences, {len(s)} kept, {words(s)} words")
         if words(s) > words(best):
             best = s
         if words(best) >= 300:
             break
     best = check(best, facts)
+    log(f"short script after checker: {words(best)} words (need 260)")
     if words(best) < 260:
+        log("LAST WRITER REPLY:\n" + reply)
         return None
     return best + [CTA_SHORT], [0]
 
