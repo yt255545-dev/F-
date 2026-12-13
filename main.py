@@ -76,18 +76,36 @@ def build_description(meta, story, fmt, starts):
     parts.append(" ".join(meta["hashtags"]))
     return "\n\n".join(parts)[:4900]
 
+def stop(msg):
+    """Make a failure visible: red run, red annotation, and a summary on the run page."""
+    print("::error::" + msg)
+    summary = os.getenv("GITHUB_STEP_SUMMARY")
+    if summary:
+        open(summary, "a", encoding="utf-8").write("### Nothing was uploaded\n" + msg + "\n")
+    raise SystemExit(1)
+
 def main():
     import yt as Y
     fmt = os.getenv("VIDEO_FORMAT") or "short"
+    want_upload = os.getenv("UPLOAD") != "false"
     history = json.load(open("history.json")) if os.path.exists("history.json") else []
     yt = Y.service()
+    if want_upload and not yt:
+        stop("YT_CLIENT_ID, YT_CLIENT_SECRET or YT_REFRESH_TOKEN is missing in Settings > Secrets > Actions.")
     titles, links = Y.recent(yt)
     used = S.Used(history, titles, links)
-    story = S.pick(S.fetch_items(), used, fmt)
-    made = S.write_script(story, fmt) if story else None
+    items = S.fetch_items()
+    print(f"feeds gave {len(items)} recent items; channel has {len(titles)} uploads checked")
+    if not items:
+        stop("No RSS items could be downloaded. Check the feed links or the network.")
+    story = S.pick(items, used, fmt)
+    if not story:
+        stop("No fresh story had 2 or more independent sources with enough text, "
+             "or every candidate was already published.")
+    made = S.write_script(story, fmt)
     if not made:
-        print("STATUS: SKIP")
-        return
+        stop("A story was found but the fact sheet or script was too thin or unsupported "
+             "by the sources, so no video was made.")
     script, chapter_idx = made
     meta = S.seo(story, script, fmt)
     print("Topic Fingerprint:", meta["fingerprint"])
@@ -99,13 +117,14 @@ def main():
         f.write(f"Topic Fingerprint: {meta['fingerprint']}\n{meta['title']}\n\n"
                 f"{meta['description']}\n\n{', '.join(meta['tags'])}\n\n" + "\n".join(script))
     thumbnail(meta["hook"], story["title"], "thumb.jpg")
-    if os.getenv("UPLOAD") == "false" or not yt:
+    if not want_upload:
+        print("UPLOAD is false: video saved in the run's Artifacts only.")
         return
     if used.seen_links(story["links"]):
-        print("Duplicate detected before upload. STATUS: SKIP")
-        return
-    vid = Y.upload(yt, "output/video.mp4", meta, publish_time(fmt))
-    print("uploaded: https://youtu.be/" + vid)
+        stop("Duplicate detected before upload.")
+    when = publish_time(fmt)
+    vid = Y.upload(yt, "output/video.mp4", meta, when)
+    print("::notice::uploaded https://youtu.be/" + vid + (f" (scheduled for {when})" if when else " (public now)"))
     history.append({"fp": meta["fingerprint"], "links": story["links"], "title": meta["title"],
                     "id": vid, "ts": int(time.time())})
     json.dump(history[-500:], open("history.json", "w"), indent=1)
