@@ -1,0 +1,9 @@
+feedparser
+requests
+trafilatura
+pillow
+numpy
+soundfile
+kokoro-onnx
+google-api-python-client
+google-auth
