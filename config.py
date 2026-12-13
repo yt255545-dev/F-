@@ -24,7 +24,7 @@ OFFICIAL = ("federalreserve.gov", "sec.gov", "ftc.gov", "ecb.europa.eu", "treasu
 # Override a role with e.g. LOCAL_WRITER=llama3.1:8b
 MODELS = {
     "scout":   ["llama3.2:3b", "qwen2.5:3b"],                  # fast: topics, queries, same-or-new
-    "analyst": ["qwen2.5:7b", "qwen3:8b", "llama3.1:8b"],      # careful: reads sources, fact sheet
+    "analyst": ["qwen2.5:7b", "qwen3:8b", "llama3.1:8b"],      # careful: fact sheet and story plan
     "writer":  ["gemma3:4b", "llama3.1:8b", "qwen2.5:7b"],     # natural spoken storytelling
     "checker": ["qwen2.5:7b", "llama3.1:8b", "qwen3:8b"],      # strict: drops unsupported sentences
     "seo":     ["llama3.2:3b", "qwen2.5:3b"],                  # titles, tags, chapters (JSON)
@@ -35,5 +35,5 @@ CTA_SHORT = "A new money story every day. Follow, so you never miss the next one
 CTA_LONG = "If this helped, subscribe, and I will see you in the next story."
 TIMEZONE = "Asia/Dhaka"
 FPS = 30
-MIN_LONG_WORDS = 3200     # about 19 to 20 minutes of speech
-SHORT_MAX_SECONDS = 175   # Shorts may be up to 3 minutes
+SHORT_MAX_SECONDS = 58    # Shorts stay under one minute
+MIN_LONG_WORDS = 1700     # about 10 minutes of speech; the target is 2,000 to 2,300 words (12 to 14 minutes)
