@@ -4,7 +4,6 @@ FEEDS = [
     "https://www.cnbc.com/id/20910258/device/rss/rss.html",
     "https://www.cnbc.com/id/15839069/device/rss/rss.html",
     "https://feeds.content.dowjones.io/public/rss/mw_topstories",
-    "https://finance.yahoo.com/news/rssindex",
     "https://feeds.bbci.co.uk/news/business/rss.xml",
     "https://www.theguardian.com/uk/business/rss",
     "https://www.theguardian.com/money/rss",
@@ -17,7 +16,6 @@ FEEDS = [
     "https://www.ecb.europa.eu/rss/press.html",
     "https://www.investing.com/rss/news_25.rss",
     "https://techcrunch.com/category/fintech/feed/",
-    "https://www.coindesk.com/arc/outboundfeeds/rss/",
 ]
 OFFICIAL = ("federalreserve.gov", "sec.gov", "ftc.gov", "ecb.europa.eu", "treasury.gov", "bls.gov")
 
