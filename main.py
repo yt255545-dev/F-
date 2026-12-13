@@ -79,6 +79,8 @@ def build_description(meta, story, fmt, starts):
 def stop(msg):
     """Make a failure visible: red run, red annotation, and a summary on the run page."""
     print("::error::" + msg)
+    os.makedirs("output", exist_ok=True)
+    open("output/debug.txt", "w", encoding="utf-8").write(msg + "\n\n" + "\n\n".join(S.LOG))
     summary = os.getenv("GITHUB_STEP_SUMMARY")
     if summary:
         open(summary, "a", encoding="utf-8").write("### Nothing was uploaded\n" + msg + "\n")
